@@ -53,10 +53,12 @@ RasterizetrianglesCUDA(
 	const torch::Tensor& vertex_weights,
 	const float sigma,
     const torch::Tensor& colors,
+	const torch::Tensor& refl_strength,
+	const torch::Tensor& vertex_normals,
 	torch::Tensor& scaling,
 	const torch::Tensor& viewmatrix,
 	const torch::Tensor& projmatrix,
-	const float tan_fovx, 
+	const float tan_fovx,
 	const float tan_fovy,
     const int image_height,
     const int image_width,
@@ -90,7 +92,7 @@ RasterizetrianglesCUDA(
   std::function<char*(size_t)> binningFunc = resizeFunctional(binningBuffer);
   std::function<char*(size_t)> imgFunc = resizeFunctional(imgBuffer);
 
-  torch::Tensor out_others = torch::full({3+3+1, H, W}, 0.0, float_opts);
+  torch::Tensor out_others = torch::full({8, H, W}, 0.0, float_opts);
   torch::Tensor max_blending = torch::full({P}, 0.0, float_opts);
 
   const int total_nb_points = P * 3; // FOR EACH TRIANGLE, WE CAN HAVE 3 NORMALS, OFFSETS,...
@@ -117,9 +119,11 @@ RasterizetrianglesCUDA(
 		sigma,
 		total_nb_points,
 		sh.contiguous().data_ptr<float>(),
-		colors.contiguous().data_ptr<float>(), 
-		scaling.contiguous().data_ptr<float>(), 
-		viewmatrix.contiguous().data_ptr<float>(), 
+		colors.contiguous().data_ptr<float>(),
+		refl_strength.contiguous().data_ptr<float>(),
+		vertex_normals.contiguous().data_ptr<float>(),
+		scaling.contiguous().data_ptr<float>(),
+		viewmatrix.contiguous().data_ptr<float>(),
 		projmatrix.contiguous().data_ptr<float>(),
 		campos.contiguous().data_ptr<float>(),
 		tan_fovx,
@@ -134,7 +138,7 @@ RasterizetrianglesCUDA(
   return std::make_tuple(rendered, out_color, out_others, radii, geomBuffer, binningBuffer, imgBuffer, scaling, max_blending);
 }
 
-std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>
+std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>
  RasterizetrianglesBackwardCUDA(
  	const torch::Tensor& background,
 	const torch::Tensor& vertices,
@@ -143,6 +147,8 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>
     const float sigma,
 	const torch::Tensor& radii,
     const torch::Tensor& colors,
+	const torch::Tensor& refl_strength,
+	const torch::Tensor& vertex_normals,
 	const torch::Tensor& viewmatrix,
     const torch::Tensor& projmatrix,
 	const float tan_fovx,
@@ -156,15 +162,15 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>
 	const int R,
 	const torch::Tensor& binningBuffer,
 	const torch::Tensor& imageBuffer,
-	const bool debug) 
+	const bool debug)
 {
   const int P = triangles_indices.size(0); // number of triangles
   const int H = dL_dout_color.size(1);
   const int W = dL_dout_color.size(2);
-  
+
   int M = 0;
   if(sh.size(0) != 0)
-  {	
+  {
 	M = sh.size(1);
   }
 
@@ -184,12 +190,16 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>
 
   torch::Tensor dL_dmeans2D = torch::zeros({P, 3}, vertices.options());
   torch::Tensor dL_dnormal3D = torch::zeros({P, 3}, vertices.options());
-  
+
+  // New: gradients for deferred-reflection inputs
+  torch::Tensor dL_drefl_strength = torch::zeros({V}, vertices.options());
+  torch::Tensor dL_dvertex_normals = torch::zeros({V, 3}, vertices.options());
+
   if(P != 0)
-  {  
+  {
 	  CudaRasterizer::Rasterizer::backward(P, V, degree, M, R,
 	  background.contiguous().data_ptr<float>(),
-	  W, H, 
+	  W, H,
 	  vertices.contiguous().data_ptr<float>(),
 	  triangles_indices.contiguous().data_ptr<int>(),
 	  vertex_weights.contiguous().data_ptr<float>(),
@@ -197,6 +207,8 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>
 	  total_nb_points,
 	  sh.contiguous().data_ptr<float>(),
 	  colors.contiguous().data_ptr<float>(),
+	  refl_strength.contiguous().data_ptr<float>(),
+	  vertex_normals.contiguous().data_ptr<float>(),
 	  viewmatrix.contiguous().data_ptr<float>(),
 	  projmatrix.contiguous().data_ptr<float>(),
 	  campos.contiguous().data_ptr<float>(),
@@ -217,11 +229,13 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>
 	  dL_dopacity.contiguous().data_ptr<float>(),
 	  dL_dcolors.contiguous().data_ptr<float>(),
 	  dL_dsh.contiguous().data_ptr<float>(),
+	  dL_drefl_strength.contiguous().data_ptr<float>(),
+	  dL_dvertex_normals.contiguous().data_ptr<float>(),
 	  dL_dpoints2D.contiguous().data_ptr<float>(),
 	  debug);
   }
 
-  return std::make_tuple(dL_dvertices3D, dL_dvertice_weight, dL_dcolors, dL_dsh);
+  return std::make_tuple(dL_dvertices3D, dL_dvertice_weight, dL_dcolors, dL_dsh, dL_drefl_strength, dL_dvertex_normals);
 }
 
 torch::Tensor markVisible(

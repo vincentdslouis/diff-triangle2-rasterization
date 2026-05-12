@@ -53,6 +53,8 @@ namespace CudaRasterizer
 			const int total_nb_points,
 			const float* shs,
 			const float* colors_precomp,
+			const float* refl_strength,
+			const float* vertex_normals,
 			float* scaling,
 			const float* viewmatrix,
 			const float* projmatrix,
@@ -76,6 +78,8 @@ namespace CudaRasterizer
 			const int total_nb_points,
 			const float* shs,
 			const float* colors_precomp,
+			const float* refl_strength,
+			const float* vertex_normals,
 			const float* viewmatrix,
 			const float* projmatrix,
 			const float* campos,
@@ -95,6 +99,8 @@ namespace CudaRasterizer
 			float* dL_dopacity,
 			float* dL_dcolor,
 			float* dL_dsh,
+			float* dL_drefl_strength,
+			float* dL_dvertex_normals,
 			float* dL_dpoints2D,
 			bool debug);
 	};

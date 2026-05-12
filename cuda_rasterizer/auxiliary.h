@@ -35,6 +35,7 @@
 #define NORMAL_OFFSET 2 
 #define MIDDEPTH_OFFSET 5
 #define DISTORTION_OFFSET 6
+#define REFLECT_OFFSET 7
 
 __device__ const float near_n = 0.2;
 __device__ const float far_n = 100.0;

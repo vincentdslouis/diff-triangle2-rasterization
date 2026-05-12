@@ -227,6 +227,8 @@
 	 const int total_nb_points,
 	 const float* shs,
 	 const float* colors_precomp,
+	 const float* refl_strength,
+	 const float* vertex_normals,
 	 float* scaling,
 	 const float* viewmatrix,
 	 const float* projmatrix,
@@ -372,6 +374,8 @@
 		 triangles_indices,
 		 sigma,
 		 feature_ptr,
+		 refl_strength,
+		 vertex_normals,
 		 geomState.conic_opacity,
 		 geomState.depths,
 		 geomState.phi_center,
@@ -399,6 +403,8 @@
 	 const int total_nb_points,
 	 const float* shs,
 	 const float* colors_precomp,
+	 const float* refl_strength,
+	 const float* vertex_normals,
 	 const float* viewmatrix,
 	 const float* projmatrix,
 	 const float* campos,
@@ -418,6 +424,8 @@
 	 float* dL_dopacity,
 	 float* dL_dcolor,
 	 float* dL_dsh,
+	 float* dL_drefl_strength,
+	 float* dL_dvertex_normals,
 	 float* dL_dpoints2D,
 	 bool debug)
  {
@@ -457,6 +465,8 @@
 		 geomState.phi_center,
 		 geomState.p_image,
 		 color_ptr,
+		 refl_strength,
+		 vertex_normals,
 		 imgState.accum_alpha,
 		 imgState.n_contrib,
 		 dL_dpix,
@@ -467,6 +477,8 @@
 		 dL_dopacity,
 		 dL_dnormal3D,
 		 dL_dcolor,
+		 dL_drefl_strength,
+		 dL_dvertex_normals,
 		 dL_dpoints2D), debug)
  
 

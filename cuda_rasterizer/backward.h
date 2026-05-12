@@ -47,6 +47,8 @@
 		 const float2* phi_center,
 		 const float2* p_image,
 		 const float* colors,
+		 const float* refl_strength,
+		 const float* vertex_normals,
 		 const float* final_Ts,
 		 const uint32_t* n_contrib,
 		 const float* dL_dpixels,
@@ -57,6 +59,8 @@
 		 float* dL_dopacity,
 		 float* dL_dnormal3D,
 		 float* dL_dcolors,
+		 float* dL_drefl_strength,
+		 float* dL_dvertex_normals,
 		 float* dL_dpoints2D);
 
 	 void computeVertexColorGradients(

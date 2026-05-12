@@ -466,6 +466,8 @@
 	 const int* __restrict__ triangles_indices,
 	 const float sigma,
 	 const float* __restrict__ features,
+	 const float* __restrict__ refl_strength,
+	 const float* __restrict__ vertex_normals,
 	 const float4* __restrict__ conic_opacity,
 	 const float* __restrict__ depths,
 	 const float2* __restrict__ phi_center,
@@ -521,6 +523,7 @@
 
 	 // Added from 2DGS
 	 float N[3] = {0};
+	 float R = 0.0f;   // reflection strength accumulator
 	 float D = { 0 };
 	 float M1 = {0};
 	 float M2 = {0};
@@ -617,12 +620,8 @@
 				 median_contributor = contributor;
 				 pixel_influence = j_id;
 			 }
-			 // Render normal map
-			 for (int ch=0; ch<3; ch++) N[ch] += normal[ch] * blending_weight;
+			 // BARYCENTRIC SETUP (shared by color, normal, reflection)
 
-			 // COLOR INTERPOLATION
-
-			 // Interpolate the colors
 			 float2 uv0 = collected_p_images[j * 3 + 0];
 			 float2 uv1 = collected_p_images[j * 3 + 1];
 			 float2 uv2 = collected_p_images[j * 3 + 2];
@@ -641,13 +640,13 @@
 			 float b0 = ( v2.x * v1.y - v1.x * v2.y) * invDen;
 			 float b1 = (-v2.x * v0.y + v0.x * v2.y) * invDen;
 			 float b2 = 1.0f - b0 - b1;
-			
+
 			 int aux = 3 * j_id;
 			 int vertex_idx0 = triangles_indices[aux];
 			 int vertex_idx1 = triangles_indices[aux + 1];
 			 int vertex_idx2 = triangles_indices[aux + 2];
 
-			 // now blend them
+			 // COLOR INTERPOLATION
 			 for (int ch = 0; ch < CHANNELS; ++ch) {
 				// Access colors per vertex (not per triangle)
 				float c0 = features[vertex_idx0 * CHANNELS + ch];
@@ -660,7 +659,26 @@
 
 				float interp = wA * c0 + wB * c1 + wC * c2;
 				C[ch] += interp * alpha * T;
-			 } 
+			 }
+
+			 // VERTEX NORMAL — Phong-style barycentric interpolation (world space)
+			 // Replaces the previous alpha-blended face-normal accumulation.
+			 for (int ch = 0; ch < 3; ++ch) {
+				float n0 = vertex_normals[vertex_idx0 * 3 + ch];
+				float n1 = vertex_normals[vertex_idx1 * 3 + ch];
+				float n2 = vertex_normals[vertex_idx2 * 3 + ch];
+				float interp_n = b2 * n0 + b0 * n1 + b1 * n2;
+				N[ch] += interp_n * alpha * T;
+			 }
+
+			 // REFLECTION STRENGTH — barycentric interpolation
+			 {
+				float r0 = refl_strength[vertex_idx0];
+				float r1 = refl_strength[vertex_idx1];
+				float r2 = refl_strength[vertex_idx2];
+				float interp_r = b2 * r0 + b0 * r1 + b1 * r2;
+				R += interp_r * alpha * T;
+			 }
  
 			 T = test_T;
  
@@ -686,6 +704,7 @@
 		for (int ch=0; ch<3; ch++) out_others[pix_id + (NORMAL_OFFSET+ch) * H * W] = N[ch];
 		out_others[pix_id + MIDDEPTH_OFFSET * H * W] = median_depth;
 		out_others[pix_id + DISTORTION_OFFSET * H * W] = pixel_influence;
+		out_others[pix_id + REFLECT_OFFSET * H * W] = R;
 	 }
  }
  
@@ -700,6 +719,8 @@
 	 const int* triangles_indices,
 	 const float sigma,
 	 const float* colors,
+	 const float* refl_strength,
+	 const float* vertex_normals,
 	 const float4* conic_opacity,
 	 const float* depths,
 	 const float2* phi_center,
@@ -721,6 +742,8 @@
 		 triangles_indices,
 		 sigma,
 		 colors,
+		 refl_strength,
+		 vertex_normals,
 		 conic_opacity,
 		 depths,
 		 phi_center,

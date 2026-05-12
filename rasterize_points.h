@@ -34,10 +34,12 @@ RasterizetrianglesCUDA(
 	const torch::Tensor& vertex_weights,
 	const float sigma,
     const torch::Tensor& colors,
+	const torch::Tensor& refl_strength,
+	const torch::Tensor& vertex_normals,
 	torch::Tensor& scaling,
 	const torch::Tensor& viewmatrix,
 	const torch::Tensor& projmatrix,
-	const float tan_fovx, 
+	const float tan_fovx,
 	const float tan_fovy,
     const int image_height,
     const int image_width,
@@ -47,7 +49,7 @@ RasterizetrianglesCUDA(
 	const bool prefiltered,
 	const bool debug);
 
-std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>
+std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>
  RasterizetrianglesBackwardCUDA(
  	const torch::Tensor& background,
 	const torch::Tensor& vertices,
@@ -56,9 +58,11 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>
 	const float sigma,
 	const torch::Tensor& radii,
     const torch::Tensor& colors,
+	const torch::Tensor& refl_strength,
+	const torch::Tensor& vertex_normals,
 	const torch::Tensor& viewmatrix,
     const torch::Tensor& projmatrix,
-	const float tan_fovx, 
+	const float tan_fovx,
 	const float tan_fovy,
     const torch::Tensor& dL_dout_color,
 	const torch::Tensor& dL_dout_others,

@@ -35,6 +35,8 @@ def rasterize_triangles(
     sh,
     colors_precomp,
     scaling,
+    refl_strength,
+    vertex_normals,
     raster_settings,
 ):
     return _RasterizeTriangles.apply(
@@ -45,6 +47,8 @@ def rasterize_triangles(
         sh,
         colors_precomp,
         scaling,
+        refl_strength,
+        vertex_normals,
         raster_settings,
     )
 
@@ -59,17 +63,21 @@ class _RasterizeTriangles(torch.autograd.Function):
         sh,
         colors_precomp,
         scaling,
+        refl_strength,
+        vertex_normals,
         raster_settings,
     ):
 
         # Restructure arguments the way that the C++ lib expects them
         args = (
-            raster_settings.bg, 
+            raster_settings.bg,
             vertices,
             triangles_indices,
             vertex_weights,
             sigma,
             colors_precomp,
+            refl_strength,
+            vertex_normals,
             scaling,
             raster_settings.viewmatrix,
             raster_settings.projmatrix,
@@ -101,7 +109,9 @@ class _RasterizeTriangles(torch.autograd.Function):
         ctx.raster_settings = raster_settings
         ctx.num_rendered = num_rendered
         ctx.sigma = sigma
-        ctx.save_for_backward(vertices, triangles_indices, vertex_weights, colors_precomp, radii, sh, geomBuffer, binningBuffer, imgBuffer)
+        ctx.save_for_backward(vertices, triangles_indices, vertex_weights, colors_precomp,
+                              refl_strength, vertex_normals,
+                              radii, sh, geomBuffer, binningBuffer, imgBuffer)
         return color, radii, scaling, depth, max_blending
 
     @staticmethod
@@ -111,7 +121,9 @@ class _RasterizeTriangles(torch.autograd.Function):
         num_rendered = ctx.num_rendered
         raster_settings = ctx.raster_settings
         sigma = ctx.sigma
-        vertices, triangles_indices, vertex_weights, colors_precomp, radii, sh, geomBuffer, binningBuffer, imgBuffer = ctx.saved_tensors
+        (vertices, triangles_indices, vertex_weights, colors_precomp,
+         refl_strength, vertex_normals,
+         radii, sh, geomBuffer, binningBuffer, imgBuffer) = ctx.saved_tensors
 
         # Restructure args as C++ method expects them
         args = (raster_settings.bg,
@@ -119,16 +131,18 @@ class _RasterizeTriangles(torch.autograd.Function):
                 triangles_indices,
                 vertex_weights,
                 sigma,
-                radii, 
-                colors_precomp, 
-                raster_settings.viewmatrix, 
-                raster_settings.projmatrix, 
-                raster_settings.tanfovx, 
-                raster_settings.tanfovy, 
-                grad_out_color, 
+                radii,
+                colors_precomp,
+                refl_strength,
+                vertex_normals,
+                raster_settings.viewmatrix,
+                raster_settings.projmatrix,
+                raster_settings.tanfovx,
+                raster_settings.tanfovy,
+                grad_out_color,
                 grad_depth,
-                sh, 
-                raster_settings.sh_degree, 
+                sh,
+                raster_settings.sh_degree,
                 raster_settings.campos,
                 geomBuffer,
                 num_rendered,
@@ -140,24 +154,26 @@ class _RasterizeTriangles(torch.autograd.Function):
         if raster_settings.debug:
             cpu_args = cpu_deep_copy_tuple(args) # Copy them before they can be corrupted
             try:
-                grad_vertices, grad_vertice_weights, grad_sigma, grad_colors_precomp, grad_sh = _C.rasterize_triangles_backward(*args)
+                grad_vertices, grad_vertice_weights, grad_colors_precomp, grad_sh, grad_refl_strength, grad_vertex_normals = _C.rasterize_triangles_backward(*args)
             except Exception as ex:
                 torch.save(cpu_args, "snapshot_bw.dump")
                 print("\nAn error occured in backward. Writing snapshot_bw.dump for debugging.\n")
                 raise ex
         else:
-             grad_vertices, grad_vertice_weights, grad_colors_precomp, grad_sh = _C.rasterize_triangles_backward(*args)
+            grad_vertices, grad_vertice_weights, grad_colors_precomp, grad_sh, grad_refl_strength, grad_vertex_normals = _C.rasterize_triangles_backward(*args)
 
 
         grads = (
-            grad_vertices,  # vertices needs to be updated later
+            grad_vertices,  # vertices
             None,  # triangles_indices
-            grad_vertice_weights, # needs to be changed later to vertex_weights
-            None, # grad_sigma
+            grad_vertice_weights,  # vertex_weights
+            None,  # sigma
             grad_sh,
             grad_colors_precomp,
-            None,
-            None
+            None,  # scaling
+            grad_refl_strength,
+            grad_vertex_normals,
+            None,  # raster_settings
         )
 
         return grads
@@ -192,17 +208,25 @@ class TriangleRasterizer(nn.Module):
             
         return visible
 
-    def forward(self, vertices, triangles_indices, vertex_weights, sigma, scaling,  shs = None, colors_precomp = None):
-        
+    def forward(self, vertices, triangles_indices, vertex_weights, sigma, scaling,
+                shs=None, colors_precomp=None,
+                refl_strength=None, vertex_normals=None):
+
         raster_settings = self.raster_settings
 
         if (shs is None and colors_precomp is None) or (shs is not None and colors_precomp is not None):
             raise Exception('Please provide excatly one of either SHs or precomputed colors!')
-        
+
         if shs is None:
             shs = torch.Tensor([])
         if colors_precomp is None:
             colors_precomp = torch.Tensor([])
+
+        V = vertices.shape[0]
+        if refl_strength is None:
+            refl_strength = torch.zeros(V, dtype=vertices.dtype, device=vertices.device)
+        if vertex_normals is None:
+            vertex_normals = torch.zeros(V, 3, dtype=vertices.dtype, device=vertices.device)
 
 
         # Invoke C++/CUDA rasterization routine
@@ -214,5 +238,7 @@ class TriangleRasterizer(nn.Module):
             shs,
             colors_precomp,
             scaling,
-            raster_settings, 
+            refl_strength,
+            vertex_normals,
+            raster_settings,
         )

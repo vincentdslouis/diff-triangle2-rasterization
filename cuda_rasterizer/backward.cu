@@ -552,6 +552,8 @@
 	 const float2* __restrict__ phi_center,
 	 const float2* __restrict__ p_image,
 	 const float* __restrict__ colors,
+	 const float* __restrict__ refl_strength,
+	 const float* __restrict__ vertex_normals,
 	 const float* __restrict__ final_Ts,
 	 const uint32_t* __restrict__ n_contrib,
 	 const float* __restrict__ dL_dpixels,
@@ -562,6 +564,8 @@
 	 float* __restrict__ dL_dopacity,
 	 float* __restrict__ dL_dnormal3D,
 	 float* __restrict__ dL_dcolors,
+	 float* __restrict__ dL_drefl_strength,
+	 float* __restrict__ dL_dvertex_normals,
 	 float* __restrict__ dL_dpoints2D)
  {
 	 // We rasterize again. Compute necessary block info.
@@ -619,6 +623,7 @@
 	float dL_ddepth;
 	float dL_daccum;
 	float dL_dnormal2D[3];
+	float dL_dR_pix;     // pixel gradient w.r.t. reflection-strength channel
 	const int median_contributor = inside ? n_contrib[pix_id + H * W] : 0;
 	float dL_dmedian_depth;
 	float dL_dmax_dweight;
@@ -627,18 +632,23 @@
 		dL_ddepth = dL_depths[DEPTH_OFFSET * H * W + pix_id];
 		dL_daccum = dL_depths[ALPHA_OFFSET * H * W + pix_id];
 		dL_dreg = dL_depths[DISTORTION_OFFSET * H * W + pix_id];
-		for (int i = 0; i < 3; i++) 
+		for (int i = 0; i < 3; i++)
 			dL_dnormal2D[i] = dL_depths[(NORMAL_OFFSET + i) * H * W + pix_id];
 
 		dL_dmedian_depth = dL_depths[MIDDEPTH_OFFSET * H * W + pix_id];
+		dL_dR_pix = dL_depths[REFLECT_OFFSET * H * W + pix_id];
+	} else {
+		dL_dR_pix = 0.0f;
 	}
 
 	// for compute gradient with respect to depth and normal
 	float last_depth = 0;
 	float last_normal[3] = { 0 };
+	float last_refl = 0;
 	float accum_depth_rec = 0;
 	float accum_alpha_rec = 0;
 	float accum_normal_rec[3] = {0};
+	float accum_refl_rec = 0;
 	// for compute gradient with respect to the distortion map
 	const float final_D = inside ? final_Ts[pix_id + H * W] : 0;
 	const float final_D2 = inside ? final_Ts[pix_id + 2 * H * W] : 0;
@@ -768,9 +778,45 @@
 				sum2 += dL_dcolor_ch * c2; // for db1
 			 }
 
+			 // VERTEX NORMAL — barycentric interpolation gradients (Phong-style)
+			 float interp_normal[3] = {0};
+			 for (int ch = 0; ch < 3; ++ch) {
+				float n0 = vertex_normals[vertex_idx0 * 3 + ch];
+				float n1 = vertex_normals[vertex_idx1 * 3 + ch];
+				float n2 = vertex_normals[vertex_idx2 * 3 + ch];
+				interp_normal[ch] = b2 * n0 + b0 * n1 + b1 * n2;
+
+				float dL_dnblend = dchannel_dcolor * dL_dnormal2D[ch];
+				sum0 += dL_dnblend * n0; // for db2
+				sum1 += dL_dnblend * n1; // for db0
+				sum2 += dL_dnblend * n2; // for db1
+
+				atomicAdd(&dL_dvertex_normals[vertex_idx0 * 3 + ch], dL_dnblend * b2);
+				atomicAdd(&dL_dvertex_normals[vertex_idx1 * 3 + ch], dL_dnblend * b0);
+				atomicAdd(&dL_dvertex_normals[vertex_idx2 * 3 + ch], dL_dnblend * b1);
+			 }
+
+			 // REFLECTION STRENGTH — barycentric interpolation gradients
+			 float interp_r;
+			 {
+				float r0 = refl_strength[vertex_idx0];
+				float r1 = refl_strength[vertex_idx1];
+				float r2 = refl_strength[vertex_idx2];
+				interp_r = b2 * r0 + b0 * r1 + b1 * r2;
+
+				float dL_drblend = dchannel_dcolor * dL_dR_pix;
+				sum0 += dL_drblend * r0;
+				sum1 += dL_drblend * r1;
+				sum2 += dL_drblend * r2;
+
+				atomicAdd(&dL_drefl_strength[vertex_idx0], dL_drblend * b2);
+				atomicAdd(&dL_drefl_strength[vertex_idx1], dL_drblend * b0);
+				atomicAdd(&dL_drefl_strength[vertex_idx2], dL_drblend * b1);
+			 }
+
 			 float dL_dalpha = 0.0f;
 			 const int global_id = collected_id[j];
-			 
+
 			 for (int ch = 0; ch < C; ++ch) {
 				accum_rec[ch] = last_alpha * last_color[ch] + (1.f - last_alpha) * accum_rec[ch];
 				last_color[ch] = interp_color[ch];
@@ -791,7 +837,7 @@
 				atomicAdd(&dL_dcolors[v1*C + ch], grad1);
 				atomicAdd(&dL_dcolors[v2*C + ch], grad2);
 
-			 } 
+			 }
 
 			 
 			 // Backpropagation to the vertices
@@ -894,10 +940,15 @@
   
 			 for (int ch = 0; ch < 3; ch++) {
 				 accum_normal_rec[ch] = last_alpha * last_normal[ch] + (1.f - last_alpha) * accum_normal_rec[ch];
-				 last_normal[ch] = normal[ch];
-				 dL_dalpha += (normal[ch] - accum_normal_rec[ch]) * dL_dnormal2D[ch];
-				 atomicAdd((&dL_dnormal3D[global_id * 3 + ch]), alpha * T * dL_dnormal2D[ch]);
+				 last_normal[ch] = interp_normal[ch];   // now uses interpolated vertex normal
+				 dL_dalpha += (interp_normal[ch] - accum_normal_rec[ch]) * dL_dnormal2D[ch];
+				 // (per-triangle face-normal gradient removed — gradient now flows via dL_dvertex_normals)
 			 }
+
+			 // dL_dalpha contribution from reflection-strength channel (alpha-blended interp_r)
+			 accum_refl_rec = last_alpha * last_refl + (1.f - last_alpha) * accum_refl_rec;
+			 last_refl = interp_r;
+			 dL_dalpha += (interp_r - accum_refl_rec) * dL_dR_pix;
  
 			 dL_dalpha *= T;
 			 // Update last alpha (to be used in the next iteration)
@@ -1035,6 +1086,8 @@
 	 const float2* phi_center,
 	 const float2* p_image,
 	 const float* colors,
+	 const float* refl_strength,
+	 const float* vertex_normals,
 	 const float* final_Ts,
 	 const uint32_t* n_contrib,
 	 const float* dL_dpixels,
@@ -1045,6 +1098,8 @@
 	 float* dL_dopacity,
 	 float* dL_dnormal3D,
 	 float* dL_dcolors,
+	 float* dL_drefl_strength,
+	 float* dL_dvertex_normals,
 	 float* dL_dpoints2D
 	)
  {
@@ -1063,6 +1118,8 @@
 		 phi_center,
 		 p_image,
 		 colors,
+		 refl_strength,
+		 vertex_normals,
 		 final_Ts,
 		 n_contrib,
 		 dL_dpixels,
@@ -1073,6 +1130,8 @@
 		 dL_dopacity,
 		 dL_dnormal3D,
 		 dL_dcolors,
+		 dL_drefl_strength,
+		 dL_dvertex_normals,
 		 dL_dpoints2D
 		 );
  }

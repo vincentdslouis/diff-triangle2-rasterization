@@ -83,6 +83,8 @@
 		 const int* triangles_indices,
 		 const float sigma,
 		 const float* features,
+		 const float* refl_strength,
+		 const float* vertex_normals,
 		 const float4* conic_opacity,
 		 const float* depths,
 		 const float2* phi_center,
@@ -91,7 +93,7 @@
 		 uint32_t* n_contrib,
 		 const float* bg_color,
 		 float* out_color,
-		 float* out_others, 
+		 float* out_others,
 		 float* max_blending);
  }
  
