@@ -227,8 +227,8 @@
 	const float* dL_dpoints2D,
 	glm::vec3* dL_dvertices3D,
 	float* dL_dsh)
-{	
-	
+{
+
     auto idx = cg::this_grid().thread_rank();
     if (idx >= V)
         return;
@@ -244,10 +244,32 @@
 	computeColorFromSH(idx, D, M, vertex, *campos,
 		shs,
 		clamped,
-		(glm::vec3*)dL_dcolor,   
-		(glm::vec3*)dL_dvertices3D, 
+		(glm::vec3*)dL_dcolor,
+		(glm::vec3*)dL_dvertices3D,
 		(glm::vec3*)dL_dsh
 	);
+
+	// Chain dL_dpoints2D[v] → dL_dvertices3D[v] via projection Jacobian.
+	// Without this, the within-triangle (barycentric) position gradient
+	// accumulated by the render kernel into dL_dpoints2D is silently
+	// dropped — see z_deferred_reflection_design.md "dL_dpoints2D leak".
+	float x = vertex.x, y = vertex.y, z = vertex.z;
+	float w_clip = proj[3] * x + proj[7] * y + proj[11] * z + proj[15];
+	if (w_clip > 1e-7f) {
+		float p_w = 1.0f / w_clip;
+		float mul1 = (proj[0] * x + proj[4] * y + proj[8]  * z + proj[12]) * p_w * p_w;
+		float mul2 = (proj[1] * x + proj[5] * y + proj[9]  * z + proj[13]) * p_w * p_w;
+
+		float dL_dx2D = dL_dpoints2D[2 * idx + 0];
+		float dL_dy2D = dL_dpoints2D[2 * idx + 1];
+
+		dL_dvertices3D[idx].x += (proj[0] * p_w - proj[3]  * mul1) * dL_dx2D
+		                      +  (proj[1] * p_w - proj[3]  * mul2) * dL_dy2D;
+		dL_dvertices3D[idx].y += (proj[4] * p_w - proj[7]  * mul1) * dL_dx2D
+		                      +  (proj[5] * p_w - proj[7]  * mul2) * dL_dy2D;
+		dL_dvertices3D[idx].z += (proj[8] * p_w - proj[11] * mul1) * dL_dx2D
+		                      +  (proj[9] * p_w - proj[11] * mul2) * dL_dy2D;
+	}
 
 }
 

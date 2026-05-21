@@ -1,2 +1,4 @@
 build/
 diff_triangle_rasterization.egg-info/
+__pycache__/
+*.py[cod]
