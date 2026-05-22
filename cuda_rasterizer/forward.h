@@ -84,7 +84,7 @@
 		 const float sigma,
 		 const float* features,
 		 const float* refl_strength,
-		 const float* vertex_normals,
+		 const float* face_normals,
 		 const float4* conic_opacity,
 		 const float* depths,
 		 const float2* phi_center,

@@ -54,7 +54,7 @@ RasterizetrianglesCUDA(
 	const float sigma,
     const torch::Tensor& colors,
 	const torch::Tensor& refl_strength,
-	const torch::Tensor& vertex_normals,
+	const torch::Tensor& face_normals,
 	torch::Tensor& scaling,
 	const torch::Tensor& viewmatrix,
 	const torch::Tensor& projmatrix,
@@ -121,7 +121,7 @@ RasterizetrianglesCUDA(
 		sh.contiguous().data_ptr<float>(),
 		colors.contiguous().data_ptr<float>(),
 		refl_strength.contiguous().data_ptr<float>(),
-		vertex_normals.contiguous().data_ptr<float>(),
+		face_normals.contiguous().data_ptr<float>(),
 		scaling.contiguous().data_ptr<float>(),
 		viewmatrix.contiguous().data_ptr<float>(),
 		projmatrix.contiguous().data_ptr<float>(),
@@ -148,7 +148,7 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 	const torch::Tensor& radii,
     const torch::Tensor& colors,
 	const torch::Tensor& refl_strength,
-	const torch::Tensor& vertex_normals,
+	const torch::Tensor& face_normals,
 	const torch::Tensor& viewmatrix,
     const torch::Tensor& projmatrix,
 	const float tan_fovx,
@@ -191,9 +191,9 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
   torch::Tensor dL_dmeans2D = torch::zeros({P, 3}, vertices.options());
   torch::Tensor dL_dnormal3D = torch::zeros({P, 3}, vertices.options());
 
-  // New: gradients for deferred-reflection inputs
-  torch::Tensor dL_drefl_strength = torch::zeros({V}, vertices.options());
-  torch::Tensor dL_dvertex_normals = torch::zeros({V, 3}, vertices.options());
+  // v2: gradients for deferred-reflection inputs — now per-triangle (one r and one normal per triangle).
+  torch::Tensor dL_drefl_strength = torch::zeros({P}, vertices.options());
+  torch::Tensor dL_dface_normals  = torch::zeros({P, 3}, vertices.options());
 
   if(P != 0)
   {
@@ -208,7 +208,7 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 	  sh.contiguous().data_ptr<float>(),
 	  colors.contiguous().data_ptr<float>(),
 	  refl_strength.contiguous().data_ptr<float>(),
-	  vertex_normals.contiguous().data_ptr<float>(),
+	  face_normals.contiguous().data_ptr<float>(),
 	  viewmatrix.contiguous().data_ptr<float>(),
 	  projmatrix.contiguous().data_ptr<float>(),
 	  campos.contiguous().data_ptr<float>(),
@@ -230,12 +230,12 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 	  dL_dcolors.contiguous().data_ptr<float>(),
 	  dL_dsh.contiguous().data_ptr<float>(),
 	  dL_drefl_strength.contiguous().data_ptr<float>(),
-	  dL_dvertex_normals.contiguous().data_ptr<float>(),
+	  dL_dface_normals.contiguous().data_ptr<float>(),
 	  dL_dpoints2D.contiguous().data_ptr<float>(),
 	  debug);
   }
 
-  return std::make_tuple(dL_dvertices3D, dL_dvertice_weight, dL_dcolors, dL_dsh, dL_drefl_strength, dL_dvertex_normals);
+  return std::make_tuple(dL_dvertices3D, dL_dvertice_weight, dL_dcolors, dL_dsh, dL_drefl_strength, dL_dface_normals);
 }
 
 torch::Tensor markVisible(

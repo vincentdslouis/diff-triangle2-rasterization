@@ -575,7 +575,7 @@
 	 const float2* __restrict__ p_image,
 	 const float* __restrict__ colors,
 	 const float* __restrict__ refl_strength,
-	 const float* __restrict__ vertex_normals,
+	 const float* __restrict__ face_normals,
 	 const float* __restrict__ final_Ts,
 	 const uint32_t* __restrict__ n_contrib,
 	 const float* __restrict__ dL_dpixels,
@@ -587,7 +587,7 @@
 	 float* __restrict__ dL_dnormal3D,
 	 float* __restrict__ dL_dcolors,
 	 float* __restrict__ dL_drefl_strength,
-	 float* __restrict__ dL_dvertex_normals,
+	 float* __restrict__ dL_dface_normals,
 	 float* __restrict__ dL_dpoints2D)
  {
 	 // We rasterize again. Compute necessary block info.
@@ -800,40 +800,21 @@
 				sum2 += dL_dcolor_ch * c2; // for db1
 			 }
 
-			 // VERTEX NORMAL — barycentric interpolation gradients (Phong-style)
-			 float interp_normal[3] = {0};
+			 // FACE NORMAL — alpha-blended (one normal per triangle, constant across the
+			 // footprint, so no contribution to sum0/sum1/sum2 / position chain).
+			 float interp_normal[3];
 			 for (int ch = 0; ch < 3; ++ch) {
-				float n0 = vertex_normals[vertex_idx0 * 3 + ch];
-				float n1 = vertex_normals[vertex_idx1 * 3 + ch];
-				float n2 = vertex_normals[vertex_idx2 * 3 + ch];
-				interp_normal[ch] = b2 * n0 + b0 * n1 + b1 * n2;
-
+				interp_normal[ch] = face_normals[j_id * 3 + ch];
 				float dL_dnblend = dchannel_dcolor * dL_dnormal2D[ch];
-				sum0 += dL_dnblend * n0; // for db2
-				sum1 += dL_dnblend * n1; // for db0
-				sum2 += dL_dnblend * n2; // for db1
-
-				atomicAdd(&dL_dvertex_normals[vertex_idx0 * 3 + ch], dL_dnblend * b2);
-				atomicAdd(&dL_dvertex_normals[vertex_idx1 * 3 + ch], dL_dnblend * b0);
-				atomicAdd(&dL_dvertex_normals[vertex_idx2 * 3 + ch], dL_dnblend * b1);
+				atomicAdd(&dL_dface_normals[j_id * 3 + ch], dL_dnblend);
 			 }
 
-			 // REFLECTION STRENGTH — barycentric interpolation gradients
-			 float interp_r;
+			 // REFLECTION STRENGTH — alpha-blended (one r per triangle, constant across
+			 // the footprint, so no contribution to sum0/sum1/sum2 / position chain).
+			 float interp_r = refl_strength[j_id];
 			 {
-				float r0 = refl_strength[vertex_idx0];
-				float r1 = refl_strength[vertex_idx1];
-				float r2 = refl_strength[vertex_idx2];
-				interp_r = b2 * r0 + b0 * r1 + b1 * r2;
-
 				float dL_drblend = dchannel_dcolor * dL_dR_pix;
-				sum0 += dL_drblend * r0;
-				sum1 += dL_drblend * r1;
-				sum2 += dL_drblend * r2;
-
-				atomicAdd(&dL_drefl_strength[vertex_idx0], dL_drblend * b2);
-				atomicAdd(&dL_drefl_strength[vertex_idx1], dL_drblend * b0);
-				atomicAdd(&dL_drefl_strength[vertex_idx2], dL_drblend * b1);
+				atomicAdd(&dL_drefl_strength[j_id], dL_drblend);
 			 }
 
 			 float dL_dalpha = 0.0f;
@@ -964,7 +945,7 @@
 				 accum_normal_rec[ch] = last_alpha * last_normal[ch] + (1.f - last_alpha) * accum_normal_rec[ch];
 				 last_normal[ch] = interp_normal[ch];   // now uses interpolated vertex normal
 				 dL_dalpha += (interp_normal[ch] - accum_normal_rec[ch]) * dL_dnormal2D[ch];
-				 // (per-triangle face-normal gradient removed — gradient now flows via dL_dvertex_normals)
+				 // (face-normal gradient flows directly via dL_dface_normals; no within-triangle position chain)
 			 }
 
 			 // dL_dalpha contribution from reflection-strength channel (alpha-blended interp_r)
@@ -1109,7 +1090,7 @@
 	 const float2* p_image,
 	 const float* colors,
 	 const float* refl_strength,
-	 const float* vertex_normals,
+	 const float* face_normals,
 	 const float* final_Ts,
 	 const uint32_t* n_contrib,
 	 const float* dL_dpixels,
@@ -1121,7 +1102,7 @@
 	 float* dL_dnormal3D,
 	 float* dL_dcolors,
 	 float* dL_drefl_strength,
-	 float* dL_dvertex_normals,
+	 float* dL_dface_normals,
 	 float* dL_dpoints2D
 	)
  {
@@ -1141,7 +1122,7 @@
 		 p_image,
 		 colors,
 		 refl_strength,
-		 vertex_normals,
+		 face_normals,
 		 final_Ts,
 		 n_contrib,
 		 dL_dpixels,
@@ -1153,7 +1134,7 @@
 		 dL_dnormal3D,
 		 dL_dcolors,
 		 dL_drefl_strength,
-		 dL_dvertex_normals,
+		 dL_dface_normals,
 		 dL_dpoints2D
 		 );
  }

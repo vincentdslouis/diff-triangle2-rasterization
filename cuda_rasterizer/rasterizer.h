@@ -54,7 +54,7 @@ namespace CudaRasterizer
 			const float* shs,
 			const float* colors_precomp,
 			const float* refl_strength,
-			const float* vertex_normals,
+			const float* face_normals,
 			float* scaling,
 			const float* viewmatrix,
 			const float* projmatrix,
@@ -79,7 +79,7 @@ namespace CudaRasterizer
 			const float* shs,
 			const float* colors_precomp,
 			const float* refl_strength,
-			const float* vertex_normals,
+			const float* face_normals,
 			const float* viewmatrix,
 			const float* projmatrix,
 			const float* campos,
@@ -100,7 +100,7 @@ namespace CudaRasterizer
 			float* dL_dcolor,
 			float* dL_dsh,
 			float* dL_drefl_strength,
-			float* dL_dvertex_normals,
+			float* dL_dface_normals,
 			float* dL_dpoints2D,
 			bool debug);
 	};

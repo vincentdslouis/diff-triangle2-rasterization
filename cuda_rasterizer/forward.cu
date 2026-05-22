@@ -467,7 +467,7 @@
 	 const float sigma,
 	 const float* __restrict__ features,
 	 const float* __restrict__ refl_strength,
-	 const float* __restrict__ vertex_normals,
+	 const float* __restrict__ face_normals,
 	 const float4* __restrict__ conic_opacity,
 	 const float* __restrict__ depths,
 	 const float2* __restrict__ phi_center,
@@ -661,24 +661,13 @@
 				C[ch] += interp * alpha * T;
 			 }
 
-			 // VERTEX NORMAL — Phong-style barycentric interpolation (world space)
-			 // Replaces the previous alpha-blended face-normal accumulation.
+			 // FACE NORMAL — alpha-blended in world space (one normal per triangle)
 			 for (int ch = 0; ch < 3; ++ch) {
-				float n0 = vertex_normals[vertex_idx0 * 3 + ch];
-				float n1 = vertex_normals[vertex_idx1 * 3 + ch];
-				float n2 = vertex_normals[vertex_idx2 * 3 + ch];
-				float interp_n = b2 * n0 + b0 * n1 + b1 * n2;
-				N[ch] += interp_n * alpha * T;
+				N[ch] += face_normals[j_id * 3 + ch] * alpha * T;
 			 }
 
-			 // REFLECTION STRENGTH — barycentric interpolation
-			 {
-				float r0 = refl_strength[vertex_idx0];
-				float r1 = refl_strength[vertex_idx1];
-				float r2 = refl_strength[vertex_idx2];
-				float interp_r = b2 * r0 + b0 * r1 + b1 * r2;
-				R += interp_r * alpha * T;
-			 }
+			 // REFLECTION STRENGTH — alpha-blended (one r per triangle)
+			 R += refl_strength[j_id] * alpha * T;
  
 			 T = test_T;
  
@@ -720,7 +709,7 @@
 	 const float sigma,
 	 const float* colors,
 	 const float* refl_strength,
-	 const float* vertex_normals,
+	 const float* face_normals,
 	 const float4* conic_opacity,
 	 const float* depths,
 	 const float2* phi_center,
@@ -743,7 +732,7 @@
 		 sigma,
 		 colors,
 		 refl_strength,
-		 vertex_normals,
+		 face_normals,
 		 conic_opacity,
 		 depths,
 		 phi_center,

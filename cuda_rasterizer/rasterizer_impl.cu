@@ -228,7 +228,7 @@
 	 const float* shs,
 	 const float* colors_precomp,
 	 const float* refl_strength,
-	 const float* vertex_normals,
+	 const float* face_normals,
 	 float* scaling,
 	 const float* viewmatrix,
 	 const float* projmatrix,
@@ -375,7 +375,7 @@
 		 sigma,
 		 feature_ptr,
 		 refl_strength,
-		 vertex_normals,
+		 face_normals,
 		 geomState.conic_opacity,
 		 geomState.depths,
 		 geomState.phi_center,
@@ -404,7 +404,7 @@
 	 const float* shs,
 	 const float* colors_precomp,
 	 const float* refl_strength,
-	 const float* vertex_normals,
+	 const float* face_normals,
 	 const float* viewmatrix,
 	 const float* projmatrix,
 	 const float* campos,
@@ -425,7 +425,7 @@
 	 float* dL_dcolor,
 	 float* dL_dsh,
 	 float* dL_drefl_strength,
-	 float* dL_dvertex_normals,
+	 float* dL_dface_normals,
 	 float* dL_dpoints2D,
 	 bool debug)
  {
@@ -466,7 +466,7 @@
 		 geomState.p_image,
 		 color_ptr,
 		 refl_strength,
-		 vertex_normals,
+		 face_normals,
 		 imgState.accum_alpha,
 		 imgState.n_contrib,
 		 dL_dpix,
@@ -478,7 +478,7 @@
 		 dL_dnormal3D,
 		 dL_dcolor,
 		 dL_drefl_strength,
-		 dL_dvertex_normals,
+		 dL_dface_normals,
 		 dL_dpoints2D), debug)
  
 
